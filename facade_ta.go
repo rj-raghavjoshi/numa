@@ -184,6 +184,16 @@ func VolumeOscillator(volume []float64, fast, slow int) []float64 {
 // ForceIndex returns Elder's Force Index. See [ta.ForceIndex].
 func ForceIndex(close, volume []float64, n int) []float64 { return ta.ForceIndex(close, volume, n) }
 
+// DeliveryDelta returns the rolling normalized delivery volume delta. See [ta.DeliveryDelta].
+func DeliveryDelta(open, close, delivery []float64, n int) []float64 {
+	return ta.DeliveryDelta(open, close, delivery, n)
+}
+
+// DeliveryRatio returns the rolling delivery percentage. See [ta.DeliveryRatio].
+func DeliveryRatio(delivery, volume []float64, n int) []float64 {
+	return ta.DeliveryRatio(delivery, volume, n)
+}
+
 // ---------------------------------------------------------------------------
 // Trend indicators.
 //

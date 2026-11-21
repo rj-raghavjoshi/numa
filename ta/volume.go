@@ -396,3 +396,92 @@ func ForceIndex(close, volume []float64, n int) []float64 {
 	}
 	return applyEMA(raw, 1, n)
 }
+
+// DeliveryDelta returns the rolling normalized physical delivery volume delta over an
+// n-period window:
+//
+//	100 * (sum(greenDelivery, n) - sum(redDelivery, n)) / sum(totalDelivery, n)
+//
+// where greenDelivery is delivery on bars where close >= open, and redDelivery is
+// delivery on bars where close < open.
+//
+// Values lie in [-100, +100]. When total delivery sum is zero, it yields 0. The first
+// n-1 elements are NaN. Both sums use rolling accumulators (O(1) per bar,
+// Neumaier-compensated).
+func DeliveryDelta(open, close, delivery []float64, n int) []float64 {
+	checkPeriod("DeliveryDelta", n)
+	size := requireSameLen("DeliveryDelta", open, close, delivery)
+	if size == 0 {
+		return nil
+	}
+	out := allNaN(size)
+	greenSum := series.NewSum(n)
+	redSum := series.NewSum(n)
+	for i := 0; i < size; i++ {
+		var green, red float64
+		o := open[i]
+		c := close[i]
+		d := delivery[i]
+		switch {
+		case o != o || c != c || d != d:
+			green = math.NaN()
+			red = math.NaN()
+		case c >= o:
+			green = d
+		default:
+			red = d
+		}
+		g := greenSum.Push(green)
+		r := redSum.Push(red)
+		if i+1 < n {
+			continue
+		}
+		if g != g || r != r {
+			out[i] = math.NaN()
+			continue
+		}
+		total := g + r
+		if total == 0 {
+			out[i] = 0
+			continue
+		}
+		out[i] = 100 * (g - r) / total
+	}
+	return out
+}
+
+// DeliveryRatio returns the rolling physical delivery percentage over an n-period
+// window:
+//
+//	100 * sum(delivery, n) / sum(volume, n)
+//
+// When volume sum is zero, it yields 0. The first n-1 elements are NaN. Both sums use
+// rolling accumulators (O(1) per bar, Neumaier-compensated).
+func DeliveryRatio(delivery, volume []float64, n int) []float64 {
+	checkPeriod("DeliveryRatio", n)
+	size := requireSameLen("DeliveryRatio", delivery, volume)
+	if size == 0 {
+		return nil
+	}
+	out := allNaN(size)
+	delSum := series.NewSum(n)
+	volSum := series.NewSum(n)
+	for i := 0; i < size; i++ {
+		d := delSum.Push(delivery[i])
+		v := volSum.Push(volume[i])
+		if i+1 < n {
+			continue
+		}
+		if d != d || v != v {
+			out[i] = math.NaN()
+			continue
+		}
+		if v == 0 {
+			out[i] = 0
+			continue
+		}
+		out[i] = 100 * d / v
+	}
+	return out
+}
+

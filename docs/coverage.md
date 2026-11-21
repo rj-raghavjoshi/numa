@@ -39,6 +39,8 @@ statements and only one of them is a gap.
 | Correlation Coefficient | `CorrelationCoefficient` |
 | Correlation - Log | `CorrelationLog` |
 | Detrended Price Oscillator | `DetrendedPriceOscillator` |
+| Delivery Delta | `DeliveryDelta` |
+| Delivery Percentage / Ratio | `DeliveryRatio` |
 | Directional Movement | `DirectionalMovement` |
 | Donchian Channels | `Donchian` |
 | Double EMA | `DEMA` |

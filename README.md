@@ -349,7 +349,7 @@ the six conventions every function follows.
 | extremes & channels | `Highest`, `Lowest`, `Donchian` |
 | volatility | `ATR`, `BollingerBands`, `BBPercentB`, `BBWidth` |
 | momentum | `RSI`, `MACD`, `Stochastic`, `StochRSI`, `WilliamsPercentR`, `CCI`, `CMO`, `ROC`, `Momentum` |
-| volume | `VWAP`, `VWMA`, `OBV`, `AccumulationDistribution`, `ChaikinMoneyFlow`, `ChaikinOscillator`, `MoneyFlowIndex`, `PriceVolumeTrend`, `NetVolume`, `VolumeOscillator`, `ForceIndex` |
+| volume | `VWAP`, `VWMA`, `OBV`, `AccumulationDistribution`, `ChaikinMoneyFlow`, `ChaikinOscillator`, `MoneyFlowIndex`, `PriceVolumeTrend`, `NetVolume`, `VolumeOscillator`, `ForceIndex`, `DeliveryDelta`, `DeliveryRatio` |
 | trend | `DirectionalMovement` (ADX/+DI/-DI), `Aroon`, `Vortex`, `Choppiness`, `KeltnerChannels`, `SuperTrend`, `ParabolicSAR` |
 | regression | `LinearRegression`, `LinearRegressionSlope`, `LinearRegressionIntercept`, `R2`, `StandardError`, `StandardErrorBands` |
 | oscillators | `AwesomeOscillator`, `AcceleratorOscillator`, `DetrendedPriceOscillator`, `TRIX`, `UltimateOscillator`, `FisherTransform`, `MassIndex` |

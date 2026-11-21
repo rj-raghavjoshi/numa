@@ -134,6 +134,44 @@ func refPVT(close, volume []float64) []float64 {
 	return out
 }
 
+func refDeliveryDelta(open, close, delivery []float64, n int) []float64 {
+	out := allNaN(len(delivery))
+	for i := n - 1; i < len(delivery); i++ {
+		var g, r float64
+		for j := i - n + 1; j <= i; j++ {
+			if close[j] >= open[j] {
+				g += delivery[j]
+			} else {
+				r += delivery[j]
+			}
+		}
+		tot := g + r
+		if tot == 0 {
+			out[i] = 0
+		} else {
+			out[i] = 100 * (g - r) / tot
+		}
+	}
+	return out
+}
+
+func refDeliveryRatio(delivery, volume []float64, n int) []float64 {
+	out := allNaN(len(volume))
+	for i := n - 1; i < len(volume); i++ {
+		var d, v float64
+		for j := i - n + 1; j <= i; j++ {
+			d += delivery[j]
+			v += volume[j]
+		}
+		if v == 0 {
+			out[i] = 0
+		} else {
+			out[i] = 100 * d / v
+		}
+	}
+	return out
+}
+
 // ---------------------------------------------------------------------------
 
 func TestVWAP(t *testing.T) {
@@ -176,7 +214,11 @@ func TestVolumeIndicatorsMatchReferences(t *testing.T) {
 		if n == 0 {
 			continue
 		}
-		_, high, low, close, volume := synthOHLCV(n, int64(n)+808)
+		open, high, low, close, volume := synthOHLCV(n, int64(n)+808)
+		delivery := make([]float64, n)
+		for i := 0; i < n; i++ {
+			delivery[i] = volume[i] * 0.45
+		}
 		// Volume must be strictly positive for the ratio tests to be meaningful;
 		// synthOHLCV already guarantees that.
 
@@ -189,6 +231,8 @@ func TestVolumeIndicatorsMatchReferences(t *testing.T) {
 			assertSeries(t, "VWMA", VWMA(close, volume, p), refVWMA(close, volume, p), false)
 			assertSeries(t, "CMF", ChaikinMoneyFlow(high, low, close, volume, p), refCMF(high, low, close, volume, p), false)
 			assertSeries(t, "MFI", MoneyFlowIndex(high, low, close, volume, p), refMFI(high, low, close, volume, p), false)
+			assertSeries(t, "DeliveryDelta", DeliveryDelta(open, close, delivery, p), refDeliveryDelta(open, close, delivery, p), false)
+			assertSeries(t, "DeliveryRatio", DeliveryRatio(delivery, volume, p), refDeliveryRatio(delivery, volume, p), false)
 		}
 	}
 }
@@ -387,6 +431,8 @@ func TestVolumeIndicatorsEmptyAndPanics(t *testing.T) {
 	empty(func() []float64 { return NetVolume(nil, nil) })
 	empty(func() []float64 { return VolumeOscillator(nil, 5, 10) })
 	empty(func() []float64 { return ForceIndex(nil, nil, 5) })
+	empty(func() []float64 { return DeliveryDelta(nil, nil, nil, 5) })
+	empty(func() []float64 { return DeliveryRatio(nil, nil, 5) })
 
 	short := make([]float64, 2)
 	long := make([]float64, 3)
@@ -405,6 +451,10 @@ func TestVolumeIndicatorsEmptyAndPanics(t *testing.T) {
 		{"PVT length", func() { PriceVolumeTrend(short, long) }},
 		{"VolumeOsc slow", func() { VolumeOscillator(long, 5, 0) }},
 		{"ForceIndex period", func() { ForceIndex(long, long, 0) }},
+		{"DeliveryDelta length", func() { DeliveryDelta(short, short, long, 2) }},
+		{"DeliveryDelta period", func() { DeliveryDelta(long, long, long, 0) }},
+		{"DeliveryRatio length", func() { DeliveryRatio(short, long, 2) }},
+		{"DeliveryRatio period", func() { DeliveryRatio(long, long, 0) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -427,3 +477,219 @@ func TestVWMAFlatVolumeIsZero(t *testing.T) {
 		t.Errorf("VWMA with zero volume in the window = %v, want 0", got[2])
 	}
 }
+
+func TestDeliveryDeltaPureGreen(t *testing.T) {
+	n := 10
+	open := make([]float64, n)
+	close := make([]float64, n)
+	delivery := make([]float64, n)
+	for i := 0; i < n; i++ {
+		open[i] = 100
+		close[i] = 105 // close > open (green)
+		delivery[i] = 500
+	}
+	got := DeliveryDelta(open, close, delivery, 4)
+	for i := 0; i < 3; i++ {
+		if !math.IsNaN(got[i]) {
+			t.Errorf("DeliveryDelta[%d] = %v, want NaN during warmup", i, got[i])
+		}
+	}
+	for i := 3; i < n; i++ {
+		if got[i] != 100 {
+			t.Errorf("DeliveryDelta[%d] = %v, want +100 for pure green accumulation", i, got[i])
+		}
+	}
+
+	// Flat bar (close == open) is also green accumulation by definition (close >= open).
+	for i := 0; i < n; i++ {
+		open[i] = 100
+		close[i] = 100
+		delivery[i] = 250
+	}
+	gotFlat := DeliveryDelta(open, close, delivery, 3)
+	for i := 2; i < n; i++ {
+		if gotFlat[i] != 100 {
+			t.Errorf("DeliveryDelta flat bar[%d] = %v, want +100", i, gotFlat[i])
+		}
+	}
+}
+
+func TestDeliveryDeltaPureRed(t *testing.T) {
+	n := 10
+	open := make([]float64, n)
+	close := make([]float64, n)
+	delivery := make([]float64, n)
+	for i := 0; i < n; i++ {
+		open[i] = 105
+		close[i] = 100 // close < open (red)
+		delivery[i] = 600
+	}
+	got := DeliveryDelta(open, close, delivery, 4)
+	for i := 0; i < 3; i++ {
+		if !math.IsNaN(got[i]) {
+			t.Errorf("DeliveryDelta[%d] = %v, want NaN during warmup", i, got[i])
+		}
+	}
+	for i := 3; i < n; i++ {
+		if got[i] != -100 {
+			t.Errorf("DeliveryDelta[%d] = %v, want -100 for pure red distribution", i, got[i])
+		}
+	}
+}
+
+func TestDeliveryDeltaBalanced(t *testing.T) {
+	open := []float64{100, 100, 100, 100, 100, 100}
+	close := []float64{105, 95, 105, 95, 105, 95} // alternating green and red
+	delivery := []float64{500, 500, 500, 500, 500, 500}
+	got := DeliveryDelta(open, close, delivery, 2)
+	if !math.IsNaN(got[0]) {
+		t.Errorf("DeliveryDelta[0] = %v, want NaN during warmup", got[0])
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i] != 0 {
+			t.Errorf("DeliveryDelta[%d] = %v, want 0 for balanced 50/50 delivery", i, got[i])
+		}
+	}
+}
+
+func TestDeliveryDeltaWarmup(t *testing.T) {
+	const n = 8
+	const window = 5
+	open := make([]float64, n)
+	close := make([]float64, n)
+	delivery := make([]float64, n)
+	for i := 0; i < n; i++ {
+		open[i] = 100
+		close[i] = 102
+		delivery[i] = 1000
+	}
+	got := DeliveryDelta(open, close, delivery, window)
+	if first := FirstValid(got); first != window-1 {
+		t.Errorf("DeliveryDelta first valid = %d, want %d", first, window-1)
+	}
+	for i := 0; i < window-1; i++ {
+		if !math.IsNaN(got[i]) {
+			t.Errorf("DeliveryDelta[%d] = %v, want NaN", i, got[i])
+		}
+	}
+	for i := window - 1; i < n; i++ {
+		if math.IsNaN(got[i]) {
+			t.Fatalf("DeliveryDelta[%d] = NaN after its warm-up", i)
+		}
+	}
+}
+
+func TestDeliveryDeltaZeroDelivery(t *testing.T) {
+	open := []float64{100, 100, 100, 100}
+	close := []float64{105, 95, 105, 95}
+	delivery := []float64{0, 0, 0, 0}
+	got := DeliveryDelta(open, close, delivery, 2)
+	if !math.IsNaN(got[0]) {
+		t.Errorf("DeliveryDelta[0] = %v, want NaN during warmup", got[0])
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i] != 0 || math.IsNaN(got[i]) || math.IsInf(got[i], 0) {
+			t.Errorf("DeliveryDelta[%d] = %v, want 0 (not NaN/Inf) when total delivery is zero", i, got[i])
+		}
+	}
+}
+
+func TestDeliveryDeltaNaNRecovery(t *testing.T) {
+	open := []float64{100, 100, 100, 100, 100, 100}
+	close := []float64{105, math.NaN(), 105, 105, 105, 105}
+	delivery := []float64{100, 100, 100, 100, 100, 100}
+	got := DeliveryDelta(open, close, delivery, 2)
+	if !math.IsNaN(got[0]) || !math.IsNaN(got[1]) || !math.IsNaN(got[2]) {
+		t.Errorf("expected NaNs for indices 0..2, got %v", got[:3])
+	}
+	if got[3] != 100 {
+		t.Errorf("DeliveryDelta[3] = %v, want 100 after NaN leaves window", got[3])
+	}
+}
+
+func TestDeliveryRatioProperties(t *testing.T) {
+	// Pure 100% delivery
+	d1 := []float64{100, 200, 300, 400}
+	v1 := []float64{100, 200, 300, 400}
+	got1 := DeliveryRatio(d1, v1, 2)
+	if !math.IsNaN(got1[0]) {
+		t.Errorf("DeliveryRatio[0] = %v, want NaN during warmup", got1[0])
+	}
+	for i := 1; i < len(got1); i++ {
+		if got1[i] != 100 {
+			t.Errorf("DeliveryRatio[%d] = %v, want 100", i, got1[i])
+		}
+	}
+
+	// 50% delivery
+	d2 := []float64{50, 100, 150, 200}
+	v2 := []float64{100, 200, 300, 400}
+	got2 := DeliveryRatio(d2, v2, 2)
+	for i := 1; i < len(got2); i++ {
+		if got2[i] != 50 {
+			t.Errorf("DeliveryRatio[%d] = %v, want 50", i, got2[i])
+		}
+	}
+
+	// 0% delivery
+	d3 := []float64{0, 0, 0, 0}
+	v3 := []float64{100, 200, 300, 400}
+	got3 := DeliveryRatio(d3, v3, 2)
+	for i := 1; i < len(got3); i++ {
+		if got3[i] != 0 {
+			t.Errorf("DeliveryRatio[%d] = %v, want 0", i, got3[i])
+		}
+	}
+}
+
+func TestDeliveryRatioZeroVolume(t *testing.T) {
+	d := []float64{0, 0, 0, 0}
+	v := []float64{0, 0, 0, 0}
+	got := DeliveryRatio(d, v, 2)
+	if !math.IsNaN(got[0]) {
+		t.Errorf("DeliveryRatio[0] = %v, want NaN during warmup", got[0])
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i] != 0 || math.IsNaN(got[i]) || math.IsInf(got[i], 0) {
+			t.Errorf("DeliveryRatio[%d] with zero volume = %v, want 0 (not NaN/Inf)", i, got[i])
+		}
+	}
+}
+
+func TestDeliveryRatioWarmup(t *testing.T) {
+	const n = 10
+	const window = 4
+	delivery := make([]float64, n)
+	volume := make([]float64, n)
+	for i := 0; i < n; i++ {
+		delivery[i] = 300
+		volume[i] = 1000
+	}
+	got := DeliveryRatio(delivery, volume, window)
+	if first := FirstValid(got); first != window-1 {
+		t.Errorf("DeliveryRatio first valid = %d, want %d", first, window-1)
+	}
+	for i := 0; i < window-1; i++ {
+		if !math.IsNaN(got[i]) {
+			t.Errorf("DeliveryRatio[%d] = %v, want NaN", i, got[i])
+		}
+	}
+	for i := window - 1; i < n; i++ {
+		if math.IsNaN(got[i]) {
+			t.Fatalf("DeliveryRatio[%d] = NaN after its warm-up", i)
+		}
+	}
+}
+
+func TestDeliveryRatioNaNRecovery(t *testing.T) {
+	delivery := []float64{200, math.NaN(), 200, 200, 200}
+	volume := []float64{1000, 1000, 1000, 1000, 1000}
+	got := DeliveryRatio(delivery, volume, 2)
+	if !math.IsNaN(got[0]) || !math.IsNaN(got[1]) || !math.IsNaN(got[2]) {
+		t.Errorf("expected NaNs for indices 0..2, got %v", got[:3])
+	}
+	if got[3] != 20 {
+		t.Errorf("DeliveryRatio[3] = %v, want 20 after NaN leaves window", got[3])
+	}
+}
+

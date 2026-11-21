@@ -17,7 +17,11 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestVolumeForwardersMatchTa(t *testing.T) {
-	_, high, low, close, volume := testOHLCV()
+	open, high, low, close, volume := testOHLCV()
+	delivery := make([]float64, len(volume))
+	for i := range volume {
+		delivery[i] = volume[i] * 0.4
+	}
 
 	eqSeries(t, "VWAP", VWAP(high, low, close, volume), ta.VWAP(high, low, close, volume))
 	eqSeries(t, "VWMA", VWMA(close, volume, 10), ta.VWMA(close, volume, 10))
@@ -34,6 +38,8 @@ func TestVolumeForwardersMatchTa(t *testing.T) {
 	eqSeries(t, "NetVolume", NetVolume(close, volume), ta.NetVolume(close, volume))
 	eqSeries(t, "VolumeOscillator", VolumeOscillator(volume, 5, 20), ta.VolumeOscillator(volume, 5, 20))
 	eqSeries(t, "ForceIndex", ForceIndex(close, volume, 13), ta.ForceIndex(close, volume, 13))
+	eqSeries(t, "DeliveryDelta", DeliveryDelta(open, close, delivery, 10), ta.DeliveryDelta(open, close, delivery, 10))
+	eqSeries(t, "DeliveryRatio", DeliveryRatio(delivery, volume, 10), ta.DeliveryRatio(delivery, volume, 10))
 }
 
 // TestVolumeForwardersDistinguishColumns would fail if a forwarder silently reordered
@@ -133,6 +139,10 @@ func TestVolumeForwardersPanicLikeTa(t *testing.T) {
 		{"PVT length", func() { PriceVolumeTrend(short, long) }},
 		{"VolumeOsc period", func() { VolumeOscillator(long, 0, 5) }},
 		{"ForceIndex period", func() { ForceIndex(long, long, -1) }},
+		{"DeliveryDelta length", func() { DeliveryDelta(short, short, long, 2) }},
+		{"DeliveryDelta period", func() { DeliveryDelta(long, long, long, 0) }},
+		{"DeliveryRatio length", func() { DeliveryRatio(short, long, 2) }},
+		{"DeliveryRatio period", func() { DeliveryRatio(long, long, 0) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,5 +164,8 @@ func TestVolumeForwardersEmptyInputs(t *testing.T) {
 	if AccumulationDistribution(nil, nil, nil, nil) != nil ||
 		ChaikinOscillator(nil, nil, nil, nil, 3, 10) != nil {
 		t.Error("empty multi-column inputs should return nil")
+	}
+	if DeliveryDelta(nil, nil, nil, 5) != nil || DeliveryRatio(nil, nil, 5) != nil {
+		t.Error("empty delivery inputs should return nil")
 	}
 }

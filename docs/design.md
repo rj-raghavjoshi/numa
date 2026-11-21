@@ -103,7 +103,7 @@ numa/
 │   ├── extrema.go          Highest/Lowest (monotonic deque), Donchian
 │   ├── volatility.go       ATR, BollingerBands, %B, width
 │   ├── momentum.go         RSI, MACD, Stochastic, StochRSI, %R, CCI, CMO, ROC
-│   ├── volume.go           VWAP, VWMA, OBV, A/D, CMF, Chaikin, MFI, PVT, ForceIndex
+│   ├── volume.go           VWAP, VWMA, OBV, A/D, CMF, Chaikin, MFI, PVT, ForceIndex, DeliveryDelta, DeliveryRatio
 │   ├── trend.go            ADX/DMI, Aroon, Vortex, Choppiness, Keltner, SuperTrend, PSAR
 │   ├── regression.go       least-squares fit and its slope, R², standard error, bands
 │   ├── oscillator.go       Awesome, Accelerator, DPO, TRIX, UO, Fisher, Mass Index

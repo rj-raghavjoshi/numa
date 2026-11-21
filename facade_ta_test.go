@@ -209,3 +209,81 @@ func TestTaForwardersAgreeWithVecWhereTheyOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryAnalysisForwarders(t *testing.T) {
+	open, _, _, close, volume := testOHLCV()
+	delivery := make([]float64, len(volume))
+	for i := range volume {
+		delivery[i] = volume[i] * 0.4
+	}
+
+	// 1. Forwarding equivalence
+	eqSeries(t, "DeliveryDelta equivalence", DeliveryDelta(open, close, delivery, 10), ta.DeliveryDelta(open, close, delivery, 10))
+	eqSeries(t, "DeliveryRatio equivalence", DeliveryRatio(delivery, volume, 10), ta.DeliveryRatio(delivery, volume, 10))
+
+	// 2. Pure green accumulation (+100)
+	pureGreenOpen := []float64{100, 100, 100, 100, 100}
+	pureGreenClose := []float64{105, 102, 108, 101, 104}
+	pureGreenDel := []float64{500, 500, 500, 500, 500}
+	greenRes := DeliveryDelta(pureGreenOpen, pureGreenClose, pureGreenDel, 3)
+	for i := 2; i < len(greenRes); i++ {
+		if greenRes[i] != 100 {
+			t.Errorf("facade DeliveryDelta pure green[%d] = %v, want +100", i, greenRes[i])
+		}
+	}
+
+	// 3. Pure red distribution (-100)
+	pureRedOpen := []float64{105, 102, 108, 101, 104}
+	pureRedClose := []float64{100, 100, 100, 100, 100}
+	redRes := DeliveryDelta(pureRedOpen, pureRedClose, pureGreenDel, 3)
+	for i := 2; i < len(redRes); i++ {
+		if redRes[i] != -100 {
+			t.Errorf("facade DeliveryDelta pure red[%d] = %v, want -100", i, redRes[i])
+		}
+	}
+
+	// 4. Balanced 50/50 delivery (0)
+	balOpen := []float64{100, 100, 100, 100}
+	balClose := []float64{105, 95, 105, 95}
+	balDel := []float64{200, 200, 200, 200}
+	balRes := DeliveryDelta(balOpen, balClose, balDel, 2)
+	for i := 1; i < len(balRes); i++ {
+		if balRes[i] != 0 {
+			t.Errorf("facade DeliveryDelta balanced[%d] = %v, want 0", i, balRes[i])
+		}
+	}
+
+	// 5. Warm-up behavior (first n-1 are NaN)
+	for i := 0; i < 2; i++ {
+		if !math.IsNaN(greenRes[i]) {
+			t.Errorf("facade DeliveryDelta warmup[%d] = %v, want NaN", i, greenRes[i])
+		}
+	}
+	ratioRes := DeliveryRatio(pureGreenDel, []float64{1000, 1000, 1000, 1000, 1000}, 3)
+	for i := 0; i < 2; i++ {
+		if !math.IsNaN(ratioRes[i]) {
+			t.Errorf("facade DeliveryRatio warmup[%d] = %v, want NaN", i, ratioRes[i])
+		}
+	}
+	for i := 2; i < len(ratioRes); i++ {
+		if ratioRes[i] != 50 {
+			t.Errorf("facade DeliveryRatio[%d] = %v, want 50", i, ratioRes[i])
+		}
+	}
+
+	// 6. Zero-volume edge case (returns 0, not NaN/Inf)
+	zeroDel := []float64{0, 0, 0, 0}
+	zeroVol := []float64{0, 0, 0, 0}
+	zeroDeltaRes := DeliveryDelta(balOpen, balClose, zeroDel, 2)
+	for i := 1; i < len(zeroDeltaRes); i++ {
+		if zeroDeltaRes[i] != 0 || math.IsNaN(zeroDeltaRes[i]) || math.IsInf(zeroDeltaRes[i], 0) {
+			t.Errorf("facade DeliveryDelta zero delivery[%d] = %v, want 0", i, zeroDeltaRes[i])
+		}
+	}
+	zeroRatioRes := DeliveryRatio(zeroDel, zeroVol, 2)
+	for i := 1; i < len(zeroRatioRes); i++ {
+		if zeroRatioRes[i] != 0 || math.IsNaN(zeroRatioRes[i]) || math.IsInf(zeroRatioRes[i], 0) {
+			t.Errorf("facade DeliveryRatio zero volume[%d] = %v, want 0", i, zeroRatioRes[i])
+		}
+	}
+}

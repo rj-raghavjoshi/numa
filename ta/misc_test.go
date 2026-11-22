@@ -44,19 +44,22 @@ func TestKnowSureThingCompositionAndWeights(t *testing.T) {
 	kst, signal := KnowSureThing(close, roc, sma, signalLength)
 
 	// Rebuild the weighted sum independently.
+	s0 := SMA(ROC(close, roc[0]), sma[0])
+	s1 := SMA(ROC(close, roc[1]), sma[1])
+	s2 := SMA(ROC(close, roc[2]), sma[2])
+	s3 := SMA(ROC(close, roc[3]), sma[3])
 	want := allNaN(len(close))
-	for term := 0; term < 4; term++ {
-		smoothed := SMA(ROC(close, roc[term]), sma[term])
-		for i := range close {
-			if smoothed[i] != smoothed[i] {
-				want[i] = math.NaN()
-				continue
-			}
-			if want[i] != want[i] {
-				continue
-			}
-			want[i] += float64(term+1) * smoothed[i]
+	validCount := 0
+	for i := range close {
+		v0, v1, v2, v3 := s0[i], s1[i], s2[i], s3[i]
+		if v0 != v0 || v1 != v1 || v2 != v2 || v3 != v3 {
+			continue
 		}
+		want[i] = 1.0*v0 + 2.0*v1 + 3.0*v2 + 4.0*v3
+		validCount++
+	}
+	if validCount == 0 {
+		t.Fatal("expected non-NaN KST values")
 	}
 	assertSeries(t, "KST", kst, want, false)
 	assertSeries(t, "KST signal", signal, SMA(want, signalLength), false)

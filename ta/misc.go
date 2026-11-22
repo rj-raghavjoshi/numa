@@ -80,19 +80,17 @@ func KnowSureThing(close []float64, roc, sma [4]int, signalLength int) (kst, sig
 
 	size := len(close)
 	kst = allNaN(size)
-	for term := 0; term < 4; term++ {
-		weight := float64(term + 1)
-		smoothed := SMA(ROC(close, roc[term]), sma[term])
-		for i := 0; i < size; i++ {
-			switch {
-			case smoothed[i] != smoothed[i]:
-				kst[i] = math.NaN()
-			case kst[i] != kst[i]:
-				// Already poisoned by an earlier term; leave it.
-			default:
-				kst[i] += weight * smoothed[i]
-			}
+	s0 := SMA(ROC(close, roc[0]), sma[0])
+	s1 := SMA(ROC(close, roc[1]), sma[1])
+	s2 := SMA(ROC(close, roc[2]), sma[2])
+	s3 := SMA(ROC(close, roc[3]), sma[3])
+
+	for i := 0; i < size; i++ {
+		v0, v1, v2, v3 := s0[i], s1[i], s2[i], s3[i]
+		if v0 != v0 || v1 != v1 || v2 != v2 || v3 != v3 {
+			continue
 		}
+		kst[i] = 1.0*v0 + 2.0*v1 + 3.0*v2 + 4.0*v3
 	}
 	signal = SMA(kst, signalLength)
 	return kst, signal
